@@ -15,7 +15,10 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.Assume
 import org.junit.Before
+import java.net.InetSocketAddress
+import java.net.Socket
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -32,6 +35,11 @@ abstract class FirestoreEmulatorTestBase {
 
     @Before
     open fun setUpFirebase() {
+        Assume.assumeTrue(
+            "Firebase Emulators not reachable on $EMULATOR_HOST:$FIRESTORE_PORT and $EMULATOR_HOST:$AUTH_PORT; skipping emulator test.",
+            isEmulatorReachable(EMULATOR_HOST, FIRESTORE_PORT) &&
+                isEmulatorReachable(EMULATOR_HOST, AUTH_PORT)
+        )
         val context = ApplicationProvider.getApplicationContext<Context>()
         val resId = context.resources.getIdentifier("firestore_database_id", "string", context.packageName)
         databaseId = if (resId != 0) context.getString(resId) else "demo-database"
@@ -64,7 +72,20 @@ abstract class FirestoreEmulatorTestBase {
 
     @After
     open fun tearDownFirebase() {
-        auth.signOut()
+        if (::auth.isInitialized) {
+            auth.signOut()
+        }
+    }
+
+    private fun isEmulatorReachable(host: String, port: Int): Boolean {
+        return try {
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress(host, port), 250)
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     protected suspend fun signInTestUser(email: String): String = withContext(Dispatchers.IO) {

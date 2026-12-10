@@ -3,7 +3,10 @@ package com.example.data.repository
 import android.content.Context
 import com.example.R
 import com.example.data.model.ApiKeyEntity
+import com.example.security.CryptoException
 import com.example.security.CryptoUtils
+import com.example.security.KeyProvider
+import java.security.GeneralSecurityException
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
@@ -16,7 +19,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
-class ApiKeyRepository(private val db: FirebaseFirestore) {
+class ApiKeyRepository(
+    private val db: FirebaseFirestore,
+    private val keyProvider: KeyProvider = CryptoUtils.defaultKeyProvider
+) {
 
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(context.getString(R.string.firestore_database_id))
@@ -43,7 +49,13 @@ class ApiKeyRepository(private val db: FirebaseFirestore) {
         return try {
             val keyId = "key_" + UUID.randomUUID().toString().replace("-", "").take(12)
             val masked = CryptoUtils.maskKey(rawKey)
-            val encrypted = CryptoUtils.encryptPayload(rawKey)
+            val encrypted = try {
+                CryptoUtils.encryptPayload(rawKey, keyProvider)
+            } catch (e: GeneralSecurityException) {
+                return Result.failure(
+                    CryptoException("Refusing to store API key: encryption failed", e)
+                )
+            }
 
             val payload = hashMapOf<String, Any>(
                 "userId" to userId,
@@ -75,7 +87,13 @@ class ApiKeyRepository(private val db: FirebaseFirestore) {
         return try {
             val newRawKey = CryptoUtils.generateRotatedKey(key.cloudProvider)
             val newMasked = CryptoUtils.maskKey(newRawKey)
-            val newEncrypted = CryptoUtils.encryptPayload(newRawKey)
+            val newEncrypted = try {
+                CryptoUtils.encryptPayload(newRawKey, keyProvider)
+            } catch (e: GeneralSecurityException) {
+                return Result.failure(
+                    CryptoException("Refusing to rotate API key: encryption failed", e)
+                )
+            }
 
             val docRef = db.collection("users")
                 .document(userId)
@@ -112,6 +130,14 @@ class ApiKeyRepository(private val db: FirebaseFirestore) {
             docRef.update(updates).await()
             Result.success(Unit)
         } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    fun decryptApiKey(encryptedPayload: String): Result<String> {
+        return try {
+            Result.success(CryptoUtils.decryptPayload(encryptedPayload, keyProvider))
+        } catch (e: GeneralSecurityException) {
             Result.failure(e)
         }
     }

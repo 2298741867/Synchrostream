@@ -2,7 +2,9 @@ package com.example
 
 import com.example.base.FirestoreEmulatorTestBase
 import com.example.data.repository.ApiKeyRepository
+import com.example.security.KeyProvider
 import com.google.firebase.firestore.FirebaseFirestoreException
+import javax.crypto.KeyGenerator
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -12,10 +14,15 @@ import org.junit.Test
 
 class ApiKeyRepositoryRuleTest : FirestoreEmulatorTestBase() {
 
+    private val testKeyProvider: KeyProvider = run {
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        KeyProvider { key }
+    }
+
     @Test
     fun addApiKey_authenticatedUser_createsDocument() = runBlocking {
         val aliceUid = signInTestUser(ALICE_EMAIL)
-        val repo = ApiKeyRepository(firestore)
+        val repo = ApiKeyRepository(firestore, testKeyProvider)
 
         val result = withTimeout(DEFAULT_TIMEOUT_MS) {
             repo.addApiKey(
@@ -34,7 +41,7 @@ class ApiKeyRepositoryRuleTest : FirestoreEmulatorTestBase() {
     @Test
     fun observeApiKeys_authenticatedUser_returnsList() = runBlocking {
         val aliceUid = signInTestUser(ALICE_EMAIL)
-        val repo = ApiKeyRepository(firestore)
+        val repo = ApiKeyRepository(firestore, testKeyProvider)
 
         val createResult = withTimeout(DEFAULT_TIMEOUT_MS) {
             repo.addApiKey(
@@ -55,7 +62,7 @@ class ApiKeyRepositoryRuleTest : FirestoreEmulatorTestBase() {
     @Test
     fun observeApiKeys_unauthenticated_failsWithPermissionDenied() = runBlocking {
         auth.signOut()
-        val repo = ApiKeyRepository(firestore)
+        val repo = ApiKeyRepository(firestore, testKeyProvider)
 
         var failedWithPermissionDenied = false
         try {

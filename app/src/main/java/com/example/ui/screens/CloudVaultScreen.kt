@@ -67,7 +67,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.ApiKeyEntity
 import com.example.data.repository.ApiKeyRepository
-import com.example.security.CryptoUtils
 import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.DarkBackground
 import com.example.ui.theme.DarkSurface
@@ -298,9 +297,24 @@ fun CloudVaultScreen(
                             if (revealedKeyId == apiKey.id) {
                                 revealedKeyId = null
                                 decryptedKeyString = null
+                            } else if (isGuest || apiKey.encryptedKeyPayload.isBlank()) {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Preview key cannot be revealed without an encrypted payload")
+                                }
                             } else {
-                                revealedKeyId = apiKey.id
-                                decryptedKeyString = CryptoUtils.decryptPayload(apiKey.encryptedKeyPayload)
+                                val decryptResult = repository.decryptApiKey(apiKey.encryptedKeyPayload)
+                                decryptResult.onSuccess { plainKey ->
+                                    revealedKeyId = apiKey.id
+                                    decryptedKeyString = plainKey
+                                }.onFailure { error ->
+                                    revealedKeyId = null
+                                    decryptedKeyString = null
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            "Unable to decrypt key: ${error.localizedMessage ?: "security verification failed"}"
+                                        )
+                                    }
+                                }
                             }
                         },
                         onRotate = {
