@@ -6,10 +6,10 @@ Cross-platform Android (Kotlin / Jetpack Compose) application combining **multi-
 
 | Package | Responsibility |
 | --- | --- |
-| `com.example.security` | Hardware-backed AES-256-GCM encryption (`CryptoUtils`, `AndroidKeyStoreKeyProvider`) and Firebase App Check configuration (`AppCheckConfig`). |
-| `com.example.data.repository` | Firestore-backed repositories for encrypted multi-cloud API keys (`ApiKeyRepository`), streaming activity (`StreamingRepository`), and federated rewards (`RewardsRepository`). |
-| `com.example.ai` | Gemini & Pollux chat and AI music studio ViewModels (`GeminiChatViewModel`, `PolluxChatViewModel`, `MusicGeneratorViewModel`). |
-| `com.example.ui.screens` | Jetpack Compose Material 3 screens (`CloudVaultScreen`, `StreamingAnalyticsScreen`, `FederatedRewardsScreen`, `MusicStudioScreen`, `GeminiChatScreen`, `PolluxChatScreen`, `AuthScreen`). |
+| `com.synchrostream.app.security` | Hardware-backed AES-256-GCM encryption (`CryptoUtils`, `AndroidKeyStoreKeyProvider`) and Firebase App Check configuration (`AppCheckConfig`). |
+| `com.synchrostream.app.data.repository` | Firestore-backed repositories for encrypted multi-cloud API keys (`ApiKeyRepository`), streaming activity (`StreamingRepository`), and federated rewards (`RewardsRepository`). |
+| `com.synchrostream.app.ai` | Gemini & Pollux chat and AI music studio ViewModels (`GeminiChatViewModel`, `PolluxChatViewModel`, `MusicGeneratorViewModel`). |
+| `com.synchrostream.app.ui.screens` | Jetpack Compose Material 3 screens (`CloudVaultScreen`, `StreamingAnalyticsScreen`, `FederatedRewardsScreen`, `MusicStudioScreen`, `GeminiChatScreen`, `PolluxChatScreen`, `AuthScreen`). |
 
 ## Security Model
 
@@ -31,7 +31,11 @@ Cross-platform Android (Kotlin / Jetpack Compose) application combining **multi-
 ```bash
 cp .env.example .env
 # Edit .env locally if supplying GEMINI_API_KEY (never commit .env)
+
+# Download real google-services.json (git-ignored) from Firebase project tryagain-5d7c2:
+firebase apps:sdkconfig android 1:671402798702:android:e46a38ca821deec00a807f --project tryagain-5d7c2 -o app/google-services.json
 ```
+*(Template structure: `app/google-services.json.example`, registered package `com.synchrostream.app`.)*
 
 ### Run Unit Tests & Lint
 
@@ -44,7 +48,7 @@ gradle testDebugUnitTest lintDebug
 To execute the Firestore emulator rule tests locally:
 
 ```bash
-firebase emulators:exec "gradle testDebugUnitTest --tests com.example.ApiKeyRepositoryRuleTest"
+firebase emulators:exec "gradle testDebugUnitTest --tests com.synchrostream.app.ApiKeyRepositoryRuleTest"
 ```
 
 ## Related Repositories
