@@ -1,5 +1,7 @@
 # SynchroStream
 
+> **Consolidated Repository Notice:** Active consolidated development for this codebase (hardware-backed AES-256-GCM API Key Vault, Firestore security rules, streaming analytics, federated rewards, Lyria music studio, and Gemini/Pollux chat) has been merged into **[https://github.com/2298741867/iZ-MuZic](https://github.com/2298741867/iZ-MuZic)** (Android `android/app/src/main/java/com/synchrostream/app/` + Web Studio `web/`). Please open new issues, pull requests, and feature work in `iZ-MuZic`.
+
 Cross-platform Android (Kotlin / Jetpack Compose) application combining **multi-cloud API key vaulting**, **streaming analytics**, **federated subscription rewards**, and **Gemini / Pollux AI assistants** backed by Firebase.
 
 ## Architecture & Key Modules
