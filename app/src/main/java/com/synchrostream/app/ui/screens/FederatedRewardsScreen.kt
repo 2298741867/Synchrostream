@@ -43,12 +43,13 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.catch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -126,11 +127,34 @@ fun FederatedRewardsScreen(
         )
     }
 
-    val liveRewardSummary by repository.observeRewardSummary(userId).collectAsState(
-        initial = RewardSummaryEntity(userId = userId, pointsBalance = 450, tier = "SILVER")
-    )
-    val liveRedemptions by repository.observeRedemptions(userId).collectAsState(initial = emptyList())
-    val liveContributions by repository.observeContributions(userId).collectAsState(initial = emptyList())
+    var liveRewardSummary by remember(userId) {
+        mutableStateOf(RewardSummaryEntity(userId = userId, pointsBalance = 0, tier = "BRONZE"))
+    }
+    var liveRedemptions by remember(userId) { mutableStateOf<List<RedemptionEntity>>(emptyList()) }
+    var liveContributions by remember(userId) { mutableStateOf<List<EcosystemContributionEntity>>(emptyList()) }
+
+    LaunchedEffect(userId, isGuest) {
+        if (isGuest) return@LaunchedEffect
+        launch {
+            repository.observeRewardSummary(userId)
+                .catch { err ->
+                    snackbarHostState.showSnackbar(
+                        "Unable to load reward summary: ${err.localizedMessage ?: "error"}"
+                    )
+                }
+                .collect { liveRewardSummary = it }
+        }
+        launch {
+            repository.observeRedemptions(userId)
+                .catch { }
+                .collect { liveRedemptions = it }
+        }
+        launch {
+            repository.observeContributions(userId)
+                .catch { }
+                .collect { liveContributions = it }
+        }
+    }
 
     val rewardSummary = if (isGuest) guestSummary else liveRewardSummary
     val redemptions = if (isGuest) guestRedemptions else liveRedemptions
@@ -372,13 +396,19 @@ fun FederatedRewardsScreen(
                                 }
                             } else {
                                 scope.launch {
-                                    repository.recordContribution(
+                                    val result = repository.recordContribution(
                                         userId = userId,
                                         contributionType = "KEY_ROTATION_AUDIT",
                                         details = "Verified multi-cloud key compliance & hash consistency",
                                         pointsAwarded = 50
                                     )
-                                    snackbarHostState.showSnackbar("Earned +50 points for Key Rotation Audit!")
+                                    if (result.isSuccess) {
+                                        snackbarHostState.showSnackbar("Earned +50 points for Key Rotation Audit!")
+                                    } else {
+                                        snackbarHostState.showSnackbar(
+                                            "Contribution failed: ${result.exceptionOrNull()?.localizedMessage ?: "error"}"
+                                        )
+                                    }
                                 }
                             }
                         },
@@ -409,13 +439,19 @@ fun FederatedRewardsScreen(
                                 }
                             } else {
                                 scope.launch {
-                                    repository.recordContribution(
+                                    val result = repository.recordContribution(
                                         userId = userId,
                                         contributionType = "CROSS_CLOUD_SYNC",
                                         details = "Verified edge sync node state across Cloudflare & AWS",
                                         pointsAwarded = 75
                                     )
-                                    snackbarHostState.showSnackbar("Earned +75 points for Cross-Cloud Sync Node!")
+                                    if (result.isSuccess) {
+                                        snackbarHostState.showSnackbar("Earned +75 points for Cross-Cloud Sync Node!")
+                                    } else {
+                                        snackbarHostState.showSnackbar(
+                                            "Contribution failed: ${result.exceptionOrNull()?.localizedMessage ?: "error"}"
+                                        )
+                                    }
                                 }
                             }
                         },
@@ -446,13 +482,19 @@ fun FederatedRewardsScreen(
                                 }
                             } else {
                                 scope.launch {
-                                    repository.recordContribution(
+                                    val result = repository.recordContribution(
                                         userId = userId,
                                         contributionType = "PLAYLIST_CURATION",
                                         details = "Shared cross-platform high-engagement playlist telemetry",
                                         pointsAwarded = 30
                                     )
-                                    snackbarHostState.showSnackbar("Earned +30 points for Playlist Curation!")
+                                    if (result.isSuccess) {
+                                        snackbarHostState.showSnackbar("Earned +30 points for Playlist Curation!")
+                                    } else {
+                                        snackbarHostState.showSnackbar(
+                                            "Contribution failed: ${result.exceptionOrNull()?.localizedMessage ?: "error"}"
+                                        )
+                                    }
                                 }
                             }
                         },

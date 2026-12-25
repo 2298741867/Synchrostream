@@ -36,9 +36,9 @@ class RewardsRepository(private val db: FirebaseFirestore) {
                     ?: RewardSummaryEntity(
                         id = "summary",
                         userId = userId,
-                        pointsBalance = 250L,
+                        pointsBalance = 0L,
                         tier = "BRONZE",
-                        totalEarned = 250L,
+                        totalEarned = 0L,
                         totalRedeemed = 0L
                     )
             }
@@ -88,33 +88,30 @@ class RewardsRepository(private val db: FirebaseFirestore) {
             )
 
             val summaryDoc = db.collection("users").document(userId).collection("rewards").document("summary")
-            val batch = db.batch()
-
             val contribDoc = db.collection("users").document(userId).collection("contributions").document(contributionId)
-            batch.set(contribDoc, payload)
 
-            // Update user's reward summary
-            val currentSummary = summaryDoc.get().await().toObject(RewardSummaryEntity::class.java)
-            val currentBalance = currentSummary?.pointsBalance ?: 250L
-            val currentEarned = currentSummary?.totalEarned ?: 250L
-            val currentRedeemed = currentSummary?.totalRedeemed ?: 0L
+            db.runTransaction { transaction ->
+                val currentSummary = transaction.get(summaryDoc).toObject(RewardSummaryEntity::class.java)
+                val currentBalance = currentSummary?.pointsBalance ?: 0L
+                val currentEarned = currentSummary?.totalEarned ?: 0L
+                val currentRedeemed = currentSummary?.totalRedeemed ?: 0L
 
-            val newBalance = currentBalance + pointsAwarded
-            val newTotalEarned = currentEarned + pointsAwarded
-            val newTier = calculateTier(newTotalEarned)
+                val newBalance = currentBalance + pointsAwarded
+                val newTotalEarned = currentEarned + pointsAwarded
+                val newTier = calculateTier(newTotalEarned)
 
-            val summaryPayload = hashMapOf<String, Any>(
-                "userId" to userId,
-                "pointsBalance" to newBalance,
-                "tier" to newTier,
-                "totalEarned" to newTotalEarned,
-                "totalRedeemed" to currentRedeemed,
-                "createdAt" to (currentSummary?.createdAt ?: FieldValue.serverTimestamp()),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            batch.set(summaryDoc, summaryPayload)
-
-            batch.commit().await()
+                val summaryPayload = hashMapOf<String, Any>(
+                    "userId" to userId,
+                    "pointsBalance" to newBalance,
+                    "tier" to newTier,
+                    "totalEarned" to newTotalEarned,
+                    "totalRedeemed" to currentRedeemed,
+                    "createdAt" to (currentSummary?.createdAt ?: FieldValue.serverTimestamp()),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                transaction.set(contribDoc, payload)
+                transaction.set(summaryDoc, summaryPayload)
+            }.await()
             Result.success(contributionId)
         } catch (e: Exception) {
             Result.failure(e)
@@ -129,15 +126,9 @@ class RewardsRepository(private val db: FirebaseFirestore) {
     ): Result<String> {
         return try {
             val summaryDoc = db.collection("users").document(userId).collection("rewards").document("summary")
-            val currentSummary = summaryDoc.get().await().toObject(RewardSummaryEntity::class.java)
-            val currentBalance = currentSummary?.pointsBalance ?: 250L
-
-            if (currentBalance < pointsCost) {
-                return Result.failure(IllegalStateException("Insufficient points balance. Needed: $pointsCost, Available: $currentBalance"))
-            }
-
             val redemptionId = "red_" + UUID.randomUUID().toString().replace("-", "").take(12)
             val voucherCode = CryptoUtils.generateVoucherCode(serviceName)
+            val redDoc = db.collection("users").document(userId).collection("redemptions").document(redemptionId)
 
             val redemptionPayload = hashMapOf<String, Any>(
                 "userId" to userId,
@@ -150,27 +141,31 @@ class RewardsRepository(private val db: FirebaseFirestore) {
                 "updatedAt" to FieldValue.serverTimestamp()
             )
 
-            val batch = db.batch()
-            val redDoc = db.collection("users").document(userId).collection("redemptions").document(redemptionId)
-            batch.set(redDoc, redemptionPayload)
+            db.runTransaction { transaction ->
+                val currentSummary = transaction.get(summaryDoc).toObject(RewardSummaryEntity::class.java)
+                val currentBalance = currentSummary?.pointsBalance ?: 0L
 
-            val newBalance = currentBalance - pointsCost
-            val newRedeemed = (currentSummary?.totalRedeemed ?: 0L) + pointsCost
-            val currentEarned = currentSummary?.totalEarned ?: 250L
-            val tier = currentSummary?.tier ?: "BRONZE"
+                if (currentBalance < pointsCost) {
+                    throw IllegalStateException("Insufficient points balance. Needed: $pointsCost, Available: $currentBalance")
+                }
 
-            val summaryPayload = hashMapOf<String, Any>(
-                "userId" to userId,
-                "pointsBalance" to newBalance,
-                "tier" to tier,
-                "totalEarned" to currentEarned,
-                "totalRedeemed" to newRedeemed,
-                "createdAt" to (currentSummary?.createdAt ?: FieldValue.serverTimestamp()),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            batch.set(summaryDoc, summaryPayload)
+                val newBalance = currentBalance - pointsCost
+                val newRedeemed = (currentSummary?.totalRedeemed ?: 0L) + pointsCost
+                val currentEarned = currentSummary?.totalEarned ?: 0L
+                val tier = currentSummary?.tier ?: "BRONZE"
 
-            batch.commit().await()
+                val summaryPayload = hashMapOf<String, Any>(
+                    "userId" to userId,
+                    "pointsBalance" to newBalance,
+                    "tier" to tier,
+                    "totalEarned" to currentEarned,
+                    "totalRedeemed" to newRedeemed,
+                    "createdAt" to (currentSummary?.createdAt ?: FieldValue.serverTimestamp()),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                transaction.set(redDoc, redemptionPayload)
+                transaction.set(summaryDoc, summaryPayload)
+            }.await()
             Result.success(voucherCode)
         } catch (e: Exception) {
             Result.failure(e)
