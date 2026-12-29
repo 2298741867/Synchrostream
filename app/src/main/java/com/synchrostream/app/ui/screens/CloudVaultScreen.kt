@@ -99,19 +99,72 @@ fun CloudVaultScreen(
     var liveApiKeys by remember(userId) { mutableStateOf<List<ApiKeyEntity>>(emptyList()) }
     var isKeysLoaded by remember(userId) { mutableStateOf(false) }
     var hasAttemptedSeed by remember(userId) { mutableStateOf(false) }
+    var hasClonedBackup by remember(userId) { mutableStateOf(false) }
+    val backendConfigured = remember { repository.isBackendConfigured() }
 
-    LaunchedEffect(userId, isGuest) {
+    suspend fun refreshVaultFromBackend() {
+        if (!isGuest && backendConfigured) {
+            repository.fetchApiKeysFromBackend(userId)
+                .onSuccess { keys ->
+                    liveApiKeys = keys
+                    isKeysLoaded = true
+                }
+                .onFailure { err ->
+                    snackbarHostState.showSnackbar(
+                        "Unable to load Cloudflare vault: ${err.localizedMessage ?: "error"}"
+                    )
+                }
+        }
+    }
+
+    LaunchedEffect(userId, isGuest, backendConfigured) {
         if (isGuest) return@LaunchedEffect
-        repository.observeApiKeys(userId)
-            .catch { err ->
-                snackbarHostState.showSnackbar(
-                    "Unable to load vault keys: ${err.localizedMessage ?: "permission denied"}"
-                )
-            }
-            .collect { keys ->
-                liveApiKeys = keys
-                isKeysLoaded = true
-            }
+        if (backendConfigured) {
+            refreshVaultFromBackend()
+            // Best-effort clone of any existing Firestore backup keys into Cloudflare D1 (encrypted blobs only).
+            repository.observeApiKeys(userId)
+                .catch { err ->
+                    if (!isKeysLoaded) {
+                        snackbarHostState.showSnackbar(
+                            "Unable to read Firestore backup vault: ${err.localizedMessage ?: "permission denied"}"
+                        )
+                    }
+                }
+                .collect { backupKeys ->
+                    if (isKeysLoaded && !hasClonedBackup && backupKeys.isNotEmpty()) {
+                        hasClonedBackup = true
+                        val existingIds = liveApiKeys.mapTo(mutableSetOf()) { it.id }
+                        val missing = backupKeys.filter { it.id !in existingIds && it.encryptedKeyPayload.isNotBlank() }
+                        if (missing.isNotEmpty()) {
+                            repository.cloneKeysToBackend(missing)
+                                .onSuccess { count ->
+                                    if (count > 0) {
+                                        refreshVaultFromBackend()
+                                    }
+                                }
+                                .onFailure { err ->
+                                    snackbarHostState.showSnackbar(
+                                        "Backup vault sync failed: ${err.localizedMessage ?: "error"}"
+                                    )
+                                }
+                        }
+                    } else if (!isKeysLoaded && backupKeys.isNotEmpty()) {
+                        liveApiKeys = backupKeys
+                        isKeysLoaded = true
+                    }
+                }
+        } else {
+            repository.observeApiKeys(userId)
+                .catch { err ->
+                    snackbarHostState.showSnackbar(
+                        "Unable to load vault keys: ${err.localizedMessage ?: "permission denied"}"
+                    )
+                }
+                .collect { keys ->
+                    liveApiKeys = keys
+                    isKeysLoaded = true
+                }
+        }
     }
 
     val apiKeys = if (isGuest) guestDefaultKeys else liveApiKeys
@@ -121,8 +174,8 @@ fun CloudVaultScreen(
     var revealedKeyId by remember { mutableStateOf<String?>(null) }
     var decryptedKeyString by remember { mutableStateOf<String?>(null) }
 
-    // Seed default keys once after the initial Firestore snapshot reports empty.
-    LaunchedEffect(isKeysLoaded, liveApiKeys.isEmpty(), isGuest, userId) {
+    // Seed default keys once after the initial load reports empty.
+    LaunchedEffect(isKeysLoaded, liveApiKeys.isEmpty(), isGuest, userId, backendConfigured) {
         if (!isGuest && isKeysLoaded && !hasAttemptedSeed && liveApiKeys.isEmpty()) {
             hasAttemptedSeed = true
             repository.addApiKey(
@@ -146,6 +199,7 @@ fun CloudVaultScreen(
                 rawKey = "cf_sec_891240801dfac",
                 accessPolicy = "EDGE_PROXY_DISPATCH"
             )
+            refreshVaultFromBackend()
         }
     }
 
@@ -345,6 +399,7 @@ fun CloudVaultScreen(
                                             revealedKeyId = null
                                             decryptedKeyString = null
                                         }
+                                        refreshVaultFromBackend()
                                         snackbarHostState.showSnackbar("Key '${apiKey.keyName}' successfully rotated")
                                     } else {
                                         snackbarHostState.showSnackbar("Rotation failed: ${result.exceptionOrNull()?.localizedMessage ?: "error"}")
@@ -365,6 +420,7 @@ fun CloudVaultScreen(
                                             revealedKeyId = null
                                             decryptedKeyString = null
                                         }
+                                        refreshVaultFromBackend()
                                         snackbarHostState.showSnackbar("Key '${apiKey.keyName}' marked as REVOKED")
                                     } else {
                                         snackbarHostState.showSnackbar("Revoke failed: ${result.exceptionOrNull()?.localizedMessage ?: "error"}")
@@ -401,6 +457,7 @@ fun CloudVaultScreen(
                                 accessPolicy = policy
                             )
                             if (res.isSuccess) {
+                                refreshVaultFromBackend()
                                 snackbarHostState.showSnackbar("API key added and encrypted in vault.")
                             } else {
                                 snackbarHostState.showSnackbar("Error adding key: ${res.exceptionOrNull()?.localizedMessage ?: "error"}")
@@ -588,6 +645,9 @@ private fun AddApiKeyDialog(
     val providers = listOf("AWS", "GCP", "AZURE", "CLOUDFLARE", "ORACLE", "OTHER")
     val policies = listOf("READ_ONLY", "READ_WRITE_STORAGE", "COMPUTE_DEPLOY", "FULL_ADMIN")
 
+    val trimmedName = name.trim()
+    val isNameTooLong = trimmedName.length > 100
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Vault New Multi-Cloud API Key") },
@@ -598,6 +658,12 @@ private fun AddApiKeyDialog(
                     onValueChange = { name = it },
                     label = { Text("Key Label / Service Name") },
                     singleLine = true,
+                    isError = isNameTooLong,
+                    supportingText = if (isNameTooLong) {
+                        { Text("Key label must be 100 characters or fewer (${trimmedName.length}/100)") }
+                    } else {
+                        null
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -662,11 +728,11 @@ private fun AddApiKeyDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (name.isNotBlank() && rawKey.isNotBlank()) {
-                        onAdd(name, selectedProvider, rawKey, policy)
+                    if (trimmedName.isNotEmpty() && !isNameTooLong && rawKey.isNotBlank()) {
+                        onAdd(trimmedName, selectedProvider, rawKey, policy)
                     }
                 },
-                enabled = name.isNotBlank() && rawKey.isNotBlank(),
+                enabled = trimmedName.isNotEmpty() && !isNameTooLong && rawKey.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = CyberCyan, contentColor = Color.Black)
             ) {
                 Text("Encrypt & Vault")

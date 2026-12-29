@@ -1,17 +1,13 @@
 package com.synchrostream.app.data.repository
 
 import android.content.Context
-import com.synchrostream.app.R
-import com.synchrostream.app.data.model.StreamingActivityEntity
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.snapshots
+import com.synchrostream.app.R
+import com.synchrostream.app.data.model.StreamingActivityEntity
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
@@ -40,7 +36,7 @@ class StreamingRepository(private val db: FirebaseFirestore) {
         artistName: String,
         playlistName: String,
         durationSeconds: Long,
-        pointsEarned: Long
+        @Suppress("UNUSED_PARAMETER") pointsEarned: Long = 0L
     ): Result<String> {
         return try {
             val activityId = "stream_" + UUID.randomUUID().toString().replace("-", "").take(12)
@@ -51,7 +47,7 @@ class StreamingRepository(private val db: FirebaseFirestore) {
                 "artistName" to artistName,
                 "playlistName" to playlistName,
                 "durationSeconds" to durationSeconds,
-                "pointsEarned" to pointsEarned,
+                "pointsEarned" to 0L,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )

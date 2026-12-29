@@ -132,27 +132,52 @@ fun FederatedRewardsScreen(
     }
     var liveRedemptions by remember(userId) { mutableStateOf<List<RedemptionEntity>>(emptyList()) }
     var liveContributions by remember(userId) { mutableStateOf<List<EcosystemContributionEntity>>(emptyList()) }
+    var backendStatusNote by remember(userId) { mutableStateOf<String?>(null) }
+    val backendConfigured = remember { repository.isBackendConfigured() }
 
-    LaunchedEffect(userId, isGuest) {
-        if (isGuest) return@LaunchedEffect
-        launch {
-            repository.observeRewardSummary(userId)
-                .catch { err ->
-                    snackbarHostState.showSnackbar(
-                        "Unable to load reward summary: ${err.localizedMessage ?: "error"}"
-                    )
+    suspend fun refreshBackendState() {
+        if (!isGuest && backendConfigured) {
+            repository.fetchRewardsState(userId)
+                .onSuccess { state ->
+                    liveRewardSummary = state.summary
+                    liveRedemptions = state.redemptions
+                    liveContributions = state.contributions
+                    backendStatusNote = null
                 }
-                .collect { liveRewardSummary = it }
+                .onFailure { err ->
+                    backendStatusNote = err.localizedMessage ?: "Unable to reach rewards backend."
+                }
         }
-        launch {
-            repository.observeRedemptions(userId)
-                .catch { }
-                .collect { liveRedemptions = it }
-        }
-        launch {
-            repository.observeContributions(userId)
-                .catch { }
-                .collect { liveContributions = it }
+    }
+
+    LaunchedEffect(userId, isGuest, backendConfigured) {
+        if (isGuest) return@LaunchedEffect
+        if (backendConfigured) {
+            refreshBackendState()
+        } else {
+            backendStatusNote =
+                "Server-only rules active. Set REWARDS_BACKEND_URL in .env to your deployed HTTPS rewards Worker to earn and redeem points."
+            launch {
+                repository.observeRewardSummary(userId)
+                    .catch { err ->
+                        backendStatusNote = err.localizedMessage ?: "Unable to read reward summary."
+                    }
+                    .collect { liveRewardSummary = it }
+            }
+            launch {
+                repository.observeRedemptions(userId)
+                    .catch { err ->
+                        backendStatusNote = err.localizedMessage ?: "Unable to read redemptions."
+                    }
+                    .collect { liveRedemptions = it }
+            }
+            launch {
+                repository.observeContributions(userId)
+                    .catch { err ->
+                        backendStatusNote = err.localizedMessage ?: "Unable to read contributions."
+                    }
+                    .collect { liveContributions = it }
+            }
         }
     }
 
@@ -357,6 +382,24 @@ fun FederatedRewardsScreen(
                 }
             }
 
+            // Backend status notice when live user is disconnected or hits a backend error
+            if (!isGuest && backendStatusNote != null) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = DarkSurfaceElevated),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(
+                            text = backendStatusNote ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CyberCyan,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+            }
+
             // Ecosystem Contribution Station
             item {
                 Text(
@@ -403,10 +446,11 @@ fun FederatedRewardsScreen(
                                         pointsAwarded = 50
                                     )
                                     if (result.isSuccess) {
+                                        refreshBackendState()
                                         snackbarHostState.showSnackbar("Earned +50 points for Key Rotation Audit!")
                                     } else {
                                         snackbarHostState.showSnackbar(
-                                            "Contribution failed: ${result.exceptionOrNull()?.localizedMessage ?: "error"}"
+                                            "Contribution failed: ${result.exceptionOrNull()?.localizedMessage ?: "server error"}"
                                         )
                                     }
                                 }
@@ -446,10 +490,11 @@ fun FederatedRewardsScreen(
                                         pointsAwarded = 75
                                     )
                                     if (result.isSuccess) {
+                                        refreshBackendState()
                                         snackbarHostState.showSnackbar("Earned +75 points for Cross-Cloud Sync Node!")
                                     } else {
                                         snackbarHostState.showSnackbar(
-                                            "Contribution failed: ${result.exceptionOrNull()?.localizedMessage ?: "error"}"
+                                            "Contribution failed: ${result.exceptionOrNull()?.localizedMessage ?: "server error"}"
                                         )
                                     }
                                 }
@@ -489,10 +534,11 @@ fun FederatedRewardsScreen(
                                         pointsAwarded = 30
                                     )
                                     if (result.isSuccess) {
+                                        refreshBackendState()
                                         snackbarHostState.showSnackbar("Earned +30 points for Playlist Curation!")
                                     } else {
                                         snackbarHostState.showSnackbar(
-                                            "Contribution failed: ${result.exceptionOrNull()?.localizedMessage ?: "error"}"
+                                            "Contribution failed: ${result.exceptionOrNull()?.localizedMessage ?: "server error"}"
                                         )
                                     }
                                 }
@@ -692,8 +738,11 @@ fun FederatedRewardsScreen(
                                     )
                                     if (result.isSuccess) {
                                         redeemedVoucherResult = result.getOrNull()
+                                        refreshBackendState()
                                     } else {
-                                        snackbarHostState.showSnackbar("Redemption failed: ${result.exceptionOrNull()?.localizedMessage}")
+                                        snackbarHostState.showSnackbar(
+                                            "Redemption failed: ${result.exceptionOrNull()?.localizedMessage ?: "server error"}"
+                                        )
                                     }
                                     selectedCatalogItem = null
                                 }

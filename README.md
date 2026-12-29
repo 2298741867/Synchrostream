@@ -1,6 +1,6 @@
 # SynchroStream
 
-> **Consolidated Repository Notice:** Active consolidated development for this codebase (hardware-backed AES-256-GCM API Key Vault, Firestore security rules, streaming analytics, federated rewards, Lyria music studio, and Gemini/Pollux chat) has been merged into **[https://github.com/2298741867/iZ-MuZic](https://github.com/2298741867/iZ-MuZic)** (Android `android/app/src/main/java/com/synchrostream/app/` + Web Studio `web/`). Please open new issues, pull requests, and feature work in `iZ-MuZic`.
+> **Standalone Repository:** `SynchroStream` is maintained independently from `iZ-MuZic` and shares the deployed `$0` Cloudflare Workers + D1 rewards/vault backend (`REWARDS_BACKEND_URL=https://iz-muzic-rewards.stonewall2293221231-67c.workers.dev`) using Firebase project `tryagain-5d7c2`.
 
 Cross-platform Android (Kotlin / Jetpack Compose) application combining **multi-cloud API key vaulting**, **streaming analytics**, **federated subscription rewards**, and **Gemini / Pollux AI assistants** backed by Firebase.
 
@@ -9,7 +9,7 @@ Cross-platform Android (Kotlin / Jetpack Compose) application combining **multi-
 | Package | Responsibility |
 | --- | --- |
 | `com.synchrostream.app.security` | Hardware-backed AES-256-GCM encryption (`CryptoUtils`, `AndroidKeyStoreKeyProvider`) and Firebase App Check configuration (`AppCheckConfig`). |
-| `com.synchrostream.app.data.repository` | Firestore-backed repositories for encrypted multi-cloud API keys (`ApiKeyRepository`), streaming activity (`StreamingRepository`), and federated rewards (`RewardsRepository`). |
+| `com.synchrostream.app.data.repository` | Firestore-backed streaming/backup repositories (`StreamingRepository`, `ApiKeyRepository`) plus HTTPS Cloudflare Workers + D1 client (`CloudflareBackendClient`, `RewardsRepository`). |
 | `com.synchrostream.app.ai` | Gemini & Pollux chat and AI music studio ViewModels (`GeminiChatViewModel`, `PolluxChatViewModel`, `MusicGeneratorViewModel`). |
 | `com.synchrostream.app.ui.screens` | Jetpack Compose Material 3 screens (`CloudVaultScreen`, `StreamingAnalyticsScreen`, `FederatedRewardsScreen`, `MusicStudioScreen`, `GeminiChatScreen`, `PolluxChatScreen`, `AuthScreen`). |
 
@@ -32,7 +32,9 @@ Cross-platform Android (Kotlin / Jetpack Compose) application combining **multi-
 
 ```bash
 cp .env.example .env
-# Edit .env locally if supplying GEMINI_API_KEY (never commit .env)
+# Edit .env locally (never commit .env):
+#   REWARDS_BACKEND_URL=https://iz-muzic-rewards.stonewall2293221231-67c.workers.dev
+#   (and GEMINI_API_KEY only if calling the Gemini API directly)
 
 # Download real google-services.json (git-ignored) from Firebase project tryagain-5d7c2:
 firebase apps:sdkconfig android 1:671402798702:android:e46a38ca821deec00a807f --project tryagain-5d7c2 -o app/google-services.json

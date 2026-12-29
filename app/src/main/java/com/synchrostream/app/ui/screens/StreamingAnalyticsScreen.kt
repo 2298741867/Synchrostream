@@ -184,10 +184,8 @@ fun StreamingAnalyticsScreen(
                 val safeDuration = selectedPreset.durationSeconds.coerceAtLeast(1L)
                 playProgress = (streamSecondsCounter % safeDuration).toFloat() / safeDuration
 
-                // Award points every 15 seconds of simulated listening if authenticated.
-                // Client stream telemetry records pointsEarned=0 under server-only Firestore rules.
+                // Log append-only telemetry (pointsEarned=0) every 15s; award points only via backend.
                 if (!isGuest && streamSecondsCounter > 0 && streamSecondsCounter % 15 == 0) {
-                    val points = 5L
                     val logResult = streamingRepo.logStreamingSession(
                         userId = userId,
                         platform = selectedPreset.platform,
@@ -202,18 +200,22 @@ fun StreamingAnalyticsScreen(
                             "Stream log failed: ${err.localizedMessage ?: "error"}"
                         )
                     }
-                    val rewardResult = rewardsRepo.recordContribution(
-                        userId = userId,
-                        contributionType = "STREAM_NODE_VERIFY",
-                        details = "Listening stream proof on ${selectedPreset.platform}",
-                        pointsAwarded = points
-                    )
-                    if (rewardResult.isSuccess) {
-                        snackbarHostState.showSnackbar("Verified stream earned +$points pts!")
-                    } else {
-                        snackbarHostState.showSnackbar(
-                            "Reward sync failed: ${rewardResult.exceptionOrNull()?.localizedMessage ?: "error"}"
-                        )
+                    if (rewardsRepo.isBackendConfigured()) {
+                        rewardsRepo.logVerifiedStream(
+                            platform = selectedPreset.platform,
+                            trackTitle = selectedPreset.track,
+                            artistName = selectedPreset.artist,
+                            playlistName = selectedPreset.name,
+                            durationSeconds = 15
+                        ).onSuccess { earned ->
+                            if (earned > 0L) {
+                                snackbarHostState.showSnackbar("Verified stream earned +$earned pts!")
+                            }
+                        }.onFailure { err ->
+                            snackbarHostState.showSnackbar(
+                                "Reward sync failed: ${err.localizedMessage ?: "error"}"
+                            )
+                        }
                     }
                 }
             }
