@@ -3,10 +3,6 @@ package com.synchrostream.app.ai
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.firebase.Firebase
-import com.google.firebase.ai.ai
-import com.google.firebase.ai.type.Content
-import com.google.firebase.ai.type.content
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -154,23 +150,18 @@ class PolluxChatViewModel : ViewModel() {
             val currentModel = _selectedModel.value
 
             try {
-                val generativeModel = Firebase.ai.generativeModel(
-                    modelName = currentModel.modelId,
-                    systemInstruction = content { text(_currentRole.value.systemPrompt) }
-                )
-
-                // Gemini startChat history MUST alternate starting with "user" role
+                // History MUST alternate starting with "user" role
                 val priorMessages = _messages.value.dropLast(1)
-                val validHistory = mutableListOf<Content>()
+                val validHistory = mutableListOf<AiHistoryTurn>()
                 var expectingUser = true
 
                 for (msg in priorMessages) {
                     if (msg.content.isBlank() || msg.content.startsWith("[Error")) continue
                     if (expectingUser && msg.sender == "user") {
-                        validHistory.add(content("user") { text(msg.content) })
+                        validHistory.add(AiHistoryTurn(role = "user", text = msg.content))
                         expectingUser = false
                     } else if (!expectingUser && msg.sender == "model") {
-                        validHistory.add(content("model") { text(msg.content) })
+                        validHistory.add(AiHistoryTurn(role = "model", text = msg.content))
                         expectingUser = true
                     }
                 }
@@ -180,9 +171,6 @@ class PolluxChatViewModel : ViewModel() {
                     validHistory.removeAt(validHistory.size - 1)
                 }
 
-                val chatSession = generativeModel.startChat(history = validHistory)
-
-                // Create streaming placeholder for Pollux response
                 val tempAssistantMsg = PolluxMessage(
                     id = streamingMsgId,
                     sender = "model",
@@ -192,18 +180,16 @@ class PolluxChatViewModel : ViewModel() {
                 )
                 _messages.value = _messages.value + tempAssistantMsg
 
-                withTimeout(60_000L) {
-                    chatSession.sendMessageStream(trimmed).collect { chunk ->
-                        val text = chunk.text.orEmpty()
-                        accumulated.append(text)
-                        val currentText = accumulated.toString()
-
-                        _messages.value = _messages.value.map { msg ->
-                            if (msg.id == streamingMsgId) msg.copy(content = currentText) else msg
-                        }
-                        _uiState.value = PolluxUiState.Streaming(currentText)
-                    }
+                val reply = withTimeout(60_000L) {
+                    CloudflareAiProxyClient.generateReply(
+                        message = trimmed,
+                        modelId = currentModel.modelId,
+                        systemPrompt = _currentRole.value.systemPrompt,
+                        roleId = _currentRole.value.name,
+                        history = validHistory
+                    )
                 }
+                accumulated.append(reply)
 
                 val finalOutput = if (accumulated.isBlank()) {
                     "I processed your query, but no response text was generated. Please try again."
