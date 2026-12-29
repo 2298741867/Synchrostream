@@ -109,7 +109,7 @@ dependencies {
   // implementation(libs.coil.compose)
   implementation(libs.converter.moshi)
   implementation(libs.firebase.firestore)
-  implementation(libs.firebase.ai)
+  // AI is proxy-only via CloudflareAiProxyClient; do not add firebase-ai (direct Firebase AI Logic).
 
   implementation(libs.firebase.auth)
   implementation(libs.androidx.credentials)

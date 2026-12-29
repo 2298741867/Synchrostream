@@ -24,8 +24,8 @@ Cross-platform Android (Kotlin / Jetpack Compose) application combining **multi-
 
 ### Prerequisites
 
-- **JDK 21** (required for AGP 9.1.1 / Gradle 9.3.1 / Android SDK 36)
-- **Gradle 9.3.1** (or Android Studio Ladybug / Meerkat+)
+- **JDK 21** (required for AGP 9.1.1 / Gradle 9.9.4 / Android SDK 36)
+- **Gradle 9.9.4** (or Android Studio Ladybug / Meerkat+)
 - **Android SDK 36**
 
 ### Local Setup
