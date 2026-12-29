@@ -1,5 +1,7 @@
 package com.synchrostream.app.ui.screens
 
+import android.util.Log
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -145,6 +147,7 @@ fun FederatedRewardsScreen(
                     backendStatusNote = null
                 }
                 .onFailure { err ->
+                    Log.e("FederatedRewards", "Rewards backend refresh failed", err)
                     backendStatusNote = err.localizedMessage ?: "Unable to reach rewards backend."
                 }
         }
@@ -160,6 +163,7 @@ fun FederatedRewardsScreen(
             launch {
                 repository.observeRewardSummary(userId)
                     .catch { err ->
+                        Log.e("FederatedRewards", "Unable to read reward summary", err)
                         backendStatusNote = err.localizedMessage ?: "Unable to read reward summary."
                     }
                     .collect { liveRewardSummary = it }
@@ -167,6 +171,7 @@ fun FederatedRewardsScreen(
             launch {
                 repository.observeRedemptions(userId)
                     .catch { err ->
+                        Log.e("FederatedRewards", "Unable to read redemptions", err)
                         backendStatusNote = err.localizedMessage ?: "Unable to read redemptions."
                     }
                     .collect { liveRedemptions = it }
@@ -174,6 +179,7 @@ fun FederatedRewardsScreen(
             launch {
                 repository.observeContributions(userId)
                     .catch { err ->
+                        Log.e("FederatedRewards", "Unable to read contributions", err)
                         backendStatusNote = err.localizedMessage ?: "Unable to read contributions."
                     }
                     .collect { liveContributions = it }

@@ -81,6 +81,8 @@ class GeminiChatViewModel : ViewModel() {
     fun sendMessage(userText: String) {
         if (userText.isBlank()) return
 
+        // Capture prior turns before appending so history never depends on dropLast(1).
+        val priorMessages = _messages.value
         val userMsg = ChatMessage(sender = "user", content = userText.trim())
         _messages.value = _messages.value + userMsg
         _uiState.value = ChatUiState.Loading
@@ -90,13 +92,13 @@ class GeminiChatViewModel : ViewModel() {
             val accumulated = StringBuilder()
 
             try {
-                // Build conversation history
-                val historyTurns = _messages.value.dropLast(1).takeLast(10).map { msg ->
-                    AiHistoryTurn(
-                        role = if (msg.sender == "user") "user" else "model",
-                        text = msg.content
-                    )
-                }
+                // Build valid alternating history from prior turns only (current
+                // prompt is sent separately, so no turn is silently dropped).
+                val historyTurns = validChatHistory(
+                    priorMessages,
+                    sender = { it.sender },
+                    content = { it.content }
+                )
 
                 // Temporary placeholder for streaming-compatible UI state
                 val tempAssistantMsg = ChatMessage(

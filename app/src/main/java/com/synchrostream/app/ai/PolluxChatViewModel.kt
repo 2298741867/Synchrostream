@@ -140,6 +140,8 @@ class PolluxChatViewModel : ViewModel() {
         if (trimmed.isBlank()) return
 
         lastUserPrompt = trimmed
+        // Capture prior turns before appending so history never depends on dropLast(1).
+        val priorMessages = _messages.value
         val userMsg = PolluxMessage(sender = "user", content = trimmed)
         _messages.value = _messages.value + userMsg
         _uiState.value = PolluxUiState.Loading
@@ -150,26 +152,12 @@ class PolluxChatViewModel : ViewModel() {
             val currentModel = _selectedModel.value
 
             try {
-                // History MUST alternate starting with "user" role
-                val priorMessages = _messages.value.dropLast(1)
-                val validHistory = mutableListOf<AiHistoryTurn>()
-                var expectingUser = true
-
-                for (msg in priorMessages) {
-                    if (msg.content.isBlank() || msg.content.startsWith("[Error")) continue
-                    if (expectingUser && msg.sender == "user") {
-                        validHistory.add(AiHistoryTurn(role = "user", text = msg.content))
-                        expectingUser = false
-                    } else if (!expectingUser && msg.sender == "model") {
-                        validHistory.add(AiHistoryTurn(role = "model", text = msg.content))
-                        expectingUser = true
-                    }
-                }
-
-                // If history ends with an unclosed user turn, remove it so the new message becomes the prompt
-                if (validHistory.isNotEmpty() && validHistory.last().role == "user") {
-                    validHistory.removeAt(validHistory.size - 1)
-                }
+                // History MUST alternate starting with "user" role.
+                val validHistory = validChatHistory(
+                    priorMessages,
+                    sender = { it.sender },
+                    content = { it.content }
+                )
 
                 val tempAssistantMsg = PolluxMessage(
                     id = streamingMsgId,
